@@ -2,12 +2,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Harmattan</title>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#24140f;color:#ffe3b0;font:15px Georgia,serif;touch-action:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a0a0b;color:#faf9f5;font:14px ui-monospace,Menlo,Consolas,monospace;touch-action:none;user-select:none}
 canvas{display:block}
 #hud{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));text-shadow:0 1px 3px #000;pointer-events:none}
-#gust{position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid #ffe3b0;background:#3a2118cc;color:inherit;font:inherit}
+#gust{position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid #ffe3b0;background:#2a1a5acc;color:inherit;font:inherit}
+#zap{position:fixed;right:116px;bottom:calc(24px + env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid #7c3aed;background:#2a1a5acc;color:inherit;font:inherit}
+#gust{border-color:#7c3aed}
+#stat{margin-top:6px;color:#b9a8ff;font-size:12px}
+.tag{display:inline-block;background:#7c3aed;color:#fff;font-weight:800;letter-spacing:.2em;padding:3px 8px;border-radius:4px;font-size:11px}
+#repos{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom));font-size:11px;color:#b9b6c6;max-width:60vw}
+#repos summary{cursor:pointer;color:#7c3aed;font-weight:700;letter-spacing:.15em}
 </style></head><body>
-<div id="hud">Drag or use WASD to walk.</div><button id="gust">Gust</button>
+<div id="hud"><span class="tag">10 GAME REPOS</span> <span id="msg">Drag or WASD to walk. Gust: Space. Lightning: E.</span><div id="stat"></div></div><button id="zap">Zap</button><button id="gust">Gust</button>
+<details id="repos"><summary>THE 10 REPOS</summary>
+1 Jolt Physics: live (crates)<br>2 Terrain3D: Godot-only, noise terrain stand-in<br>3 Effekseer: live (lightning)<br>4 godot_voxel: Godot-only, not used<br>5 Recast: live (shade AI)<br>6 Material Maker: stand-in (procedural stone)<br>7 ozz-animation: C++ only, not used yet<br>8 meshoptimizer: live (nav mesh LOD)<br>9 FastNoiseLite: live (hills)<br>10 raylib: C only, not used</details>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script type="module" src="boot.js"></script>
 </body></html>
