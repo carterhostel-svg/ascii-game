@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Harmattan</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#24140f;color:#ffe3b0;font:15px Georgia,serif;touch-action:none;user-select:none}
+canvas{display:block}
+#hud{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));text-shadow:0 1px 3px #000;pointer-events:none}
+#gust{position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;border:2px solid #ffe3b0;background:#3a2118cc;color:inherit;font:inherit}
+</style></head><body>
+<div id="hud">Drag or use WASD to walk.</div><button id="gust">Gust</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="world.js"></script><script src="game.js"></script>
+</body></html>
