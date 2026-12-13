@@ -7,26 +7,77 @@ function mesh(geo,color,x,y,z,parent=scene){const m=new THREE.Mesh(geo,new THREE
 const noise=new Noise(7);noise.SetFrequency(.07);
 // flat clearing at the start, hills beyond it
 const H=(x,z)=>noise.GetNoise(x,z)*3*THREE.MathUtils.smoothstep(Math.hypot(x,z),9,16);
-const ground=mesh(new THREE.PlaneGeometry(90,90,90,90),0x1d3029,0,0,0);ground.rotation.x=-Math.PI/2;
+const ground=mesh(new THREE.PlaneGeometry(90,90,90,90),0x0b1513,0,0,0);ground.userData.plain=true;ground.rotation.x=-Math.PI/2;
 const gp=ground.geometry.attributes.position;for(let i=0;i<gp.count;i++)gp.setZ(i,H(gp.getX(i),-gp.getY(i)));ground.geometry.computeVertexNormals();
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const U={time:{value:0},hero:{value:new THREE.Vector3()},gust:{value:99}};
-const blade=new THREE.PlaneGeometry(.09,.8,1,3);blade.translate(0,.4,0);
-const grass=new THREE.InstancedMesh(blade,new THREE.ShaderMaterial({uniforms:U,side:THREE.DoubleSide,
-vertexShader:`uniform float time,gust;uniform vec3 hero;varying float h;
-void main(){vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);h=position.y;
-vec2 d=p.xz-instanceMatrix[3].xz*0.-hero.xz;float l=length(d);
-p.xz+=h*h*(vec2(.35,.1)*sin(time*1.8+p.x*.5+p.z*.3)+normalize(d+.001)*(smoothstep(1.4,0.,l)+2.*smoothstep(1.2,0.,abs(l-gust))));
-gl_Position=projectionMatrix*viewMatrix*p;}`,
-fragmentShader:`varying float h;void main(){gl_FragColor=vec4(mix(vec3(.02,.10,.11),vec3(.30,.78,.66),h),1.);}`}),14000);
-const o=new THREE.Object3D();
-for(let i=0;i<14000;i++){o.position.set(rnd(-32,32),0,rnd(-32,32));o.position.y=H(o.position.x,o.position.z);o.rotation.y=rnd(0,6.3);o.scale.setScalar(rnd(.5,1.2));o.updateMatrix();grass.setMatrixAt(i,o.matrix)}
+const ax_q=new URLSearchParams(location.search);
+// baked height field so the GPU can place blades on the hills
+const HT=256,hd=new Float32Array(HT*HT);for(let j=0;j<HT;j++)for(let i=0;i<HT;i++)hd[j*HT+i]=H((i/(HT-1)-.5)*90,(j/(HT-1)-.5)*90);
+const heightTex=new THREE.DataTexture(hd,HT,HT,THREE.RedFormat,THREE.FloatType);heightTex.minFilter=heightTex.magFilter=THREE.NearestFilter;heightTex.needsUpdate=true;
+const lanternU={value:[0,1,2,3,4,5].map(()=>new THREE.Vector3(999,0,999))};
+const GN=Math.min(+(ax_q.get('grass')||110000),200000),SPAN=26;
+const bg=new THREE.InstancedBufferGeometry();
+bg.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-.5,0,0,.5,0,0,-.5,.5,0,.5,.5,0,-.5,1,0,.5,1,0]),3));
+bg.setIndex([0,1,2,1,3,2,2,3,4,3,5,4]);
+const gb=new Float32Array(GN*2),gr=new Float32Array(GN*4);for(let i=0;i<GN*2;i++)gb[i]=Math.random();for(let i=0;i<GN*4;i++)gr[i]=Math.random();
+bg.setAttribute('aBase',new THREE.InstancedBufferAttribute(gb,2));bg.setAttribute('aR',new THREE.InstancedBufferAttribute(gr,4));bg.instanceCount=GN;
+const grass=new THREE.Mesh(bg,new THREE.ShaderMaterial({uniforms:Object.assign({},U,{hTex:{value:heightTex},span:{value:SPAN},lp:lanternU,fogC:{value:new THREE.Color(0x07060f)},fogD:{value:.018}}),side:THREE.DoubleSide,
+vertexShader:`attribute vec2 aBase;attribute vec4 aR;uniform float time,gust,span,fogD;uniform vec3 hero;uniform vec3 lp[6];uniform sampler2D hTex;
+varying vec3 col;varying float fogF;
+float hh(vec2 p){vec2 t=(p+45.)/90.*255.;vec2 i=floor(t),f=fract(t);
+float a=texture2D(hTex,(i+.5)/256.).r,b=texture2D(hTex,(i+vec2(1.,0.)+.5)/256.).r,c=texture2D(hTex,(i+vec2(0.,1.)+.5)/256.).r,d=texture2D(hTex,(i+1.+.5)/256.).r;
+return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+void main(){
+vec2 w=hero.xz+mod(aBase*span-hero.xz+span*.5,span)-span*.5;
+float pt=smoothstep(.55,.75,sin(w.x*.21+1.3)*sin(w.y*.17+.7));
+float h=position.y,len=(.32+.42*aR.z)*(1.+.9*pt);
+vec3 p=vec3(w.x,hh(w),w.y);
+vec2 d=w-hero.xz;float l=length(d);
+vec2 lean=vec2(.30+.25*aR.y,.12*aR.x)*len*h*h;
+vec2 wind=vec2(.10,.03)*sin(time*1.6+w.x*.45+w.y*.3+aR.x*6.)*len*h*h;
+vec2 push=normalize(d+.001)*(smoothstep(1.4,0.,l)+2.*smoothstep(1.2,0.,abs(l-gust)))*len*h*h;
+p.xz+=lean+wind+push;p.y+=len*h*(1.-.25*h);
+vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
+p+=right*position.x*.05*(1.-h*.9);
+vec4 mv=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
+float br=.55+.9*aR.w;vec3 base=vec3(.012,.04,.05),tip=vec3(.20,.38,.37);
+vec3 c=mix(base,tip,h)*br;c=mix(c,vec3(.50,.55,.20)*(.5+.7*aR.w),pt*smoothstep(.1,.8,h));
+for(int i=0;i<6;i++){float dl=length(p-lp[i]);c+=vec3(.55,.30,.08)*smoothstep(6.,0.,dl)*(.25+h)*.8;}
+c+=vec3(.12,.07,.24)*smoothstep(7.,0.,length(p-hero))*h;
+col=c;float z=length(mv.xyz);fogF=1.-exp(-fogD*fogD*z*z);}`,
+fragmentShader:`varying vec3 col;varying float fogF;uniform vec3 fogC;void main(){gl_FragColor=vec4(mix(col,fogC,fogF),1.);}`}));
 grass.frustumCulled=false;scene.add(grass);
+// fireflies
+const FN=140,fp=new Float32Array(FN*3),fs=new Float32Array(FN);for(let i=0;i<FN;i++){fp[i*3]=Math.random();fp[i*3+1]=Math.random();fp[i*3+2]=Math.random();fs[i]=Math.random()}
+const ffG=new THREE.BufferGeometry();ffG.setAttribute('position',new THREE.BufferAttribute(fp,3));ffG.setAttribute('s',new THREE.BufferAttribute(fs,1));
+const fireflies=new THREE.Points(ffG,new THREE.ShaderMaterial({uniforms:{time:U.time,hero:U.hero},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+vertexShader:`attribute float s;uniform float time;uniform vec3 hero;varying float a;void main(){
+vec3 p=vec3(mod(position.x*30.+time*.15*(s-.5)*3.+hero.x,30.)-15.+hero.x*0.,0.,0.);
+p=vec3(hero.x+(position.x-.5)*30.+sin(time*.4+s*40.)*1.5,.4+position.y*2.2+sin(time*.7+s*20.)*.3,hero.z+(position.z-.5)*30.+cos(time*.35+s*30.)*1.5);
+vec4 mv=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;gl_PointSize=(2.5+2.*s)*(14./-mv.z)*1.5+1.;a=.45+.55*sin(time*(1.5+s*2.)+s*50.);}`,
+fragmentShader:`varying float a;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(vec3(.95,.95,.7)*smoothstep(.5,0.,d)*a,1.);}`}));
+fireflies.frustumCulled=false;scene.add(fireflies);
+// teal needle strokes for tree canopies (collected by baobab())
+const strokes=[];
 function baobab(x,z){const g=new THREE.Group();g.position.set(x,H(x,z),z);scene.add(g);
 mesh(new THREE.CylinderGeometry(.7,1.2,4,8),0x5a4658,0,2,0,g);
 for(let i=0;i<6;i++){const a=i*1.05,b=mesh(new THREE.CylinderGeometry(.08,.25,2,5),0x5a4658,Math.cos(a)*.9,4.4,Math.sin(a)*.9,g);b.rotation.set(Math.sin(a)*.8,0,-Math.cos(a)*.8);
-mesh(new THREE.IcosahedronGeometry(.65,0),0x2f7a6c,Math.cos(a)*1.7,5.2,Math.sin(a)*1.7,g)}}
+const cx=x+Math.cos(a)*1.7,cy=H(x,z)+5.2,cz=z+Math.sin(a)*1.7;
+for(let k=0;k<260;k++){const u=Math.random()*6.283,v=Math.acos(2*Math.random()-1),r=.4+Math.random()*1.1,d=Math.random()*6.283,e=(Math.random()-.5)*2.4;
+strokes.push(cx+Math.sin(v)*Math.cos(u)*r,cy+Math.cos(v)*r*.8,cz+Math.sin(v)*Math.sin(u)*r,Math.cos(d)*Math.cos(e),Math.sin(e),Math.sin(d)*Math.cos(e),Math.random())}}}
 [[-9,-7],[11,-12],[15,8],[-14,10],[3,-20]].forEach(p=>baobab(...p));
+{const n=strokes.length/7,sg=new THREE.InstancedBufferGeometry();
+sg.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-.5,0,0,.5,0,0,-.5,1,0,.5,1,0]),3));sg.setIndex([0,1,2,1,3,2]);
+const st=new Float32Array(strokes);const ib=new THREE.InstancedInterleavedBuffer(st,7,1);
+sg.setAttribute('aC',new THREE.InterleavedBufferAttribute(ib,3,0));sg.setAttribute('aD',new THREE.InterleavedBufferAttribute(ib,3,3));sg.setAttribute('aR',new THREE.InterleavedBufferAttribute(ib,1,6));sg.instanceCount=n;
+const sm=new THREE.Mesh(sg,new THREE.ShaderMaterial({uniforms:{time:U.time,fogC:{value:new THREE.Color(0x07060f)},fogD:{value:.018},lp:lanternU},side:THREE.DoubleSide,
+vertexShader:`attribute vec3 aC,aD;attribute float aR;uniform float time,fogD;varying vec3 col;varying float fogF;
+void main(){vec3 d=normalize(aD+vec3(sin(time*1.3+aR*30.)*.06,0.,0.));vec4 va=viewMatrix*vec4(aC-d*.28,1.),vb=viewMatrix*vec4(aC+d*.28,1.);
+vec4 mv=mix(va,vb,position.y);vec2 dd=normalize((vb-va).xy+1e-5);mv.xy+=vec2(-dd.y,dd.x)*position.x*.035;gl_Position=projectionMatrix*mv;
+col=mix(vec3(.18,.45,.45),vec3(.55,.95,.88),aR)*(.6+.5*aR);float z=length(mv.xyz);fogF=1.-exp(-fogD*fogD*z*z);}`,
+fragmentShader:`varying vec3 col;varying float fogF;uniform vec3 fogC;void main(){gl_FragColor=vec4(mix(col,fogC,fogF),1.);}`}));
+sm.frustumCulled=false;scene.add(sm)}
 for(let i=0;i<22;i++)mesh(new THREE.ConeGeometry(rnd(.3,.8),rnd(.8,2.2),6),0x6a6478,rnd(-28,28),.6,rnd(-28,28));
 scene.children.filter(m=>m.geometry&&m.geometry.type==='ConeGeometry').forEach(m=>m.position.y+=H(m.position.x,m.position.z));
 const hero=new THREE.Group();scene.add(hero);
@@ -37,71 +88,51 @@ mesh(new THREE.CylinderGeometry(.05,.05,2.2,5),0xfaf9f5,.55,1.1,0,hero);
 hero.children[0].material.color.set(0x7c3aed);hero.children[0].material.emissive.set(0x3a1a8a);hero.children[2].material.emissive.set(0x6a5a20);
 const heroLight=new THREE.PointLight(0x9d6bff,1.6,12);heroLight.position.y=1.6;hero.add(heroLight);
 
-// ---- realistic ASCII pass: 2x3 shape-vector glyph matching, Sobel edge glyphs (luma+normals+depth),
-// fg/bg colour per cell, 1:2 cell aspect, depth cueing, quantised target for stability, screen-space rain ----
-const ax_q=new URLSearchParams(location.search);
-const ax_MG=" .,:;+=~*xocv^<>()[]%#&@WM$".split(''),ax_EG=['|','-','/','\\'],ax_ALL=[...ax_MG,...ax_EG],ax_NT=ax_ALL.length,ax_NG=ax_MG.length;
-const ax_GW=32,ax_GH=64,ac=document.createElement('canvas');ac.width=ax_NT*ax_GW;ac.height=ax_GH;
+// ---- hybrid ASCII: only props/hero/lanterns/walls are drawn as tiny dotted ASCII cells; grass etc. stay real ----
+const ax_ramp0=" .,:;-=+*#%@".split(''),GW=32,GH=64,ac=document.createElement('canvas');ac.width=ax_ramp0.length*GW;ac.height=GH;
 const ax_x=ac.getContext('2d');ax_x.fillStyle='#fff';ax_x.font='bold 54px monospace';ax_x.textAlign='center';ax_x.textBaseline='middle';
-ax_ALL.forEach((c,i)=>ax_x.fillText(c,i*ax_GW+ax_GW/2,ax_GH/2+3));
-const ax_id=ax_x.getImageData(0,0,ac.width,ax_GH).data;
-function ax_cov(i,cx,r){const y0=[0,21,42][r],y1=[21,42,64][r],x0=i*ax_GW+cx*16;let s=0,n=0;for(let yy=y0;yy<y1;yy++)for(let xx=x0;xx<x0+16;xx++){s+=ax_id[(yy*ac.width+xx)*4+3];n++}return s/n/255}
-const ax_A=[],ax_B=[];let ax_max=0;
-for(let i=0;i<ax_NG;i++){const c=[[0,0],[1,0],[0,1],[1,1],[0,2],[1,2]].map(([cx,r])=>ax_cov(i,cx,r));ax_max=Math.max(ax_max,...c);
-ax_A.push(new THREE.Vector3(c[0],c[1],c[2]));ax_B.push(new THREE.Vector3(c[3],c[4],c[5]))}
-const ax_tex=new THREE.CanvasTexture(ac);ax_tex.minFilter=ax_tex.magFilter=THREE.LinearFilter;
-const rt=new THREE.WebGLRenderTarget(1,1,{depthTexture:new THREE.DepthTexture(1,1)});rt.depthTexture.type=THREE.UnsignedIntType;
-const rtN=new THREE.WebGLRenderTarget(1,1,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
-const ax_NM=new THREE.MeshNormalMaterial();
-const A={tCol:{value:rt.texture},tDep:{value:rt.depthTexture},tNor:{value:rtN.texture},atlas:{value:ax_tex},res:{value:new THREE.Vector2()},cell:{value:new THREE.Vector2(6,12)},
-uA:{value:ax_A},uB:{value:ax_B},uMax:{value:ax_max},time:{value:0},near:{value:.1},far:{value:400},eT:{value:+(ax_q.get('edge')||.8)},rain:{value:+(ax_q.get('rain')||.1)}};
+ax_ramp0.forEach((c,i)=>ax_x.fillText(c,i*GW+GW/2,GH/2+3));
+const ax_d=ax_x.getImageData(0,0,ac.width,GH).data;const ax_cv=ax_ramp0.map((c,i)=>{let s=0;for(let y=0;y<GH;y++)for(let x=i*GW;x<i*GW+GW;x++)s+=ax_d[(y*ac.width+x)*4+3];return s});
+const ax_order=ax_ramp0.map((c,i)=>i).sort((a,b)=>ax_cv[a]-ax_cv[b]);          // ramp sorted by measured glyph coverage
+const ax_ramp=ax_order.map(i=>ax_ramp0[i]);
+const ac2=document.createElement('canvas');ac2.width=ac.width;ac2.height=GH;const x2=ac2.getContext('2d');x2.fillStyle='#fff';x2.font=ax_x.font;x2.textAlign='center';x2.textBaseline='middle';
+ax_ramp.forEach((c,i)=>x2.fillText(c,i*GW+GW/2,GH/2+3));
+const ax_tex=new THREE.CanvasTexture(ac2);ax_tex.minFilter=ax_tex.magFilter=THREE.LinearFilter;
+const mkRT=()=>{const t=new THREE.WebGLRenderTarget(1,1,{depthTexture:new THREE.DepthTexture(1,1)});t.depthTexture.type=THREE.UnsignedIntType;return t};
+const rt=mkRT(),rtO=mkRT();
+const A={tCol:{value:rt.texture},tDep:{value:rt.depthTexture},tObj:{value:rtO.texture},tObjDep:{value:rtO.depthTexture},atlas:{value:ax_tex},res:{value:new THREE.Vector2()},cell:{value:new THREE.Vector2(4,8)},
+time:{value:0},near:{value:.1},far:{value:400}};
 const post=new THREE.Scene(),pc=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 post.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({uniforms:A,
 vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position,1.);}`,
-fragmentShader:`#define NG ${ax_NG}
-#define NT ${ax_NT}.
-uniform sampler2D tCol,tDep,tNor,atlas;uniform vec2 res,cell;uniform vec3 uA[NG],uB[NG];uniform float uMax,time,near,far,eT,rain;varying vec2 v;
-float Y(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+fragmentShader:`#define NR ${ax_ramp.length}.
+uniform sampler2D tCol,tDep,tObj,tObjDep,atlas;uniform vec2 res,cell;uniform float near,far,time;varying vec2 v;
 float linD(float d){float z=d*2.-1.;return 2.*near*far/(far+near-z*(far-near));}
-float F(vec2 uv){float l=Y(texture2D(tCol,uv).rgb);vec3 n=texture2D(tNor,uv).rgb*2.-1.;float d=linD(texture2D(tDep,uv).r);
-return pow(l,.6)*1.2+dot(n,vec3(.2,.6,.4))*.35+log2(d+1.)*.18;}
+float bayer(vec2 p){p=mod(floor(p),4.);float a=mod(p.x+p.y*2.,4.);return fract((p.x*3.+p.y*5.+mod(p.x*p.y,3.))*.2371);}
 void main(){
-vec2 px=v*res,cid=floor(px/cell),cs=cell/res,c0=cid*cs,f=fract(px/cell),cc=c0+cs*.5;
-vec3 k00=texture2D(tCol,c0+cs*vec2(.25,.8333)).rgb,k10=texture2D(tCol,c0+cs*vec2(.75,.8333)).rgb,
-k01=texture2D(tCol,c0+cs*vec2(.25,.5)).rgb,k11=texture2D(tCol,c0+cs*vec2(.75,.5)).rgb,
-k02=texture2D(tCol,c0+cs*vec2(.25,.1667)).rgb,k12=texture2D(tCol,c0+cs*vec2(.75,.1667)).rgb;
-vec3 avg=(k00+k10+k01+k11+k02+k12)/6.;
-float dd=linD(texture2D(tDep,cc).r),fogF=smoothstep(22.,80.,dd)*.55;
-vec3 t0=vec3(Y(k00),Y(k10),Y(k01)),t1=vec3(Y(k11),Y(k02),Y(k12));
-t0=clamp(pow(t0*1.8,vec3(.75)),0.,1.)*(1.-fogF);t1=clamp(pow(t1*1.8,vec3(.75)),0.,1.)*(1.-fogF);
-t0=floor(t0*12.+.5)/12.*uMax;t1=floor(t1*12.+.5)/12.*uMax;
-float best=1e9;int bi=0;
-for(int i=0;i<NG;i++){vec3 da=uA[i]-t0,db=uB[i]-t1;float d=dot(da,da)+dot(db,db);if(d<best){best=d;bi=i;}}
-// Sobel on luma + normals + depth, sampled on the cell grid
-float a=F(cc+cs*vec2(-1.,1.)),b=F(cc+cs*vec2(0.,1.)),c=F(cc+cs*vec2(1.,1.)),
-d=F(cc+cs*vec2(-1.,0.)),e=F(cc+cs*vec2(1.,0.)),
-g=F(cc+cs*vec2(-1.,-1.)),h=F(cc+cs*vec2(0.,-1.)),i2=F(cc+cs*vec2(1.,-1.));
-vec2 gr=vec2((c+2.*e+i2)-(a+2.*d+g),(a+2.*b+c)-(g+2.*h+i2));
-bool isEdge=length(gr)>eT;
-int gi=bi;
-if(isEdge){vec2 ev=vec2(-gr.y*cell.x,gr.x*cell.y);float an=mod(atan(ev.y,ev.x),3.14159265)/3.14159265*4.;
-gi=NG+(an<.5||an>=3.5?1:(an<1.5?2:(an<2.5?0:3)));}
-float gl=texture2D(atlas,vec2((float(gi)+f.x)/NT,f.y)).a;
-vec3 bg=avg*.38+vec3(.012,.01,.03);
-vec3 fg=isEdge?avg*2.2+vec3(.06,.05,.12):avg*1.9+vec3(.02,.02,.05);
-fg=mix(fg,vec3(.25,.18,.5),fogF*.6);
-vec3 outc=mix(bg,fg,gl);
-float hh=fract(sin(cid.x*12.9898)*43758.5453),rows=res.y/cell.y,yy=mod(cid.y+time*(5.+hh*7.)+hh*97.,rows+10.);
-if(hh>1.-rain&&yy<2.5){int ri=yy<1.5?NG:1;float rg=texture2D(atlas,vec2((float(ri)+f.x)/NT,f.y)).a;outc=mix(outc,vec3(.55,.72,1.)*.8,rg*.55);}
-gl_FragColor=vec4(outc,1.);}`})));
-function resize(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,2);R.setPixelRatio(d);R.setSize(w,h);rt.setSize(w*d,h*d);rtN.setSize(Math.ceil(w*d/2),Math.ceil(h*d/2));
-A.res.value.set(w*d,h*d);const cw=+(ax_q.get('cell')||6);A.cell.value.set(cw*d,cw*2*d);cam.aspect=w/h;cam.fov=w<h?55:42;cam.updateProjectionMatrix()}
+vec4 sc=texture2D(tCol,v);
+vec2 px=v*res,cid=floor(px/cell),cs=cell/res,cc=(cid+.5)*cs,f=fract(px/cell);
+vec4 o=texture2D(tObj,cc);
+if(o.a<.5){gl_FragColor=sc;return;}
+if(linD(texture2D(tDep,v).r)<linD(texture2D(tObjDep,cc).r)-.06){gl_FragColor=sc;return;}   // real grass in front of the prop
+vec3 c=o.rgb;vec4 o1=texture2D(tObj,cc+cs*vec2(-.25,.25)),o2=texture2D(tObj,cc+cs*vec2(.25,-.25));
+if(o1.a>.5)c=(c+o1.rgb)*.5;if(o2.a>.5)c=(c*2.+o2.rgb)/3.;
+float l=dot(c,vec3(.2126,.7152,.0722));
+l=clamp(pow(l*2.2,.7)+(bayer(cid)-.5)*.30,0.,.999);
+float gi=floor(l*NR);
+float g=texture2D(atlas,vec2((gi+f.x)/NR,f.y)).a;
+vec3 tint=mix(vec3(.62,.74,1.),c*2.6+vec3(.15),.40);
+vec3 fg=tint*(.30+1.25*l);vec3 bg=vec3(.020,.028,.07)+c*.30;
+gl_FragColor=vec4(mix(bg,fg,g),1.);}`})));
+function resize(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,2);R.setPixelRatio(d);R.setSize(w,h);rt.setSize(w*d,h*d);rtO.setSize(w*d,h*d);
+A.res.value.set(w*d,h*d);const cols=+(ax_q.get('cols')||200),cw=w*d/cols;A.cell.value.set(cw,cw*2);cam.aspect=w/h;cam.fov=w<h?55:42;cam.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
-function draw(){R.setRenderTarget(rt);R.render(scene,cam);
-const bg=scene.background,fg=scene.fog,cc=R.getClearColor(new THREE.Color()),ca=R.getClearAlpha();
-scene.background=null;scene.fog=null;scene.overrideMaterial=ax_NM;R.setClearColor(0x8080ff,1);
-R.setRenderTarget(rtN);R.render(scene,cam);
-scene.overrideMaterial=null;scene.background=bg;scene.fog=fg;R.setClearColor(cc,ca);
+function draw(){
+scene.traverse(o=>{if(o.isLight)o.layers.enable(1);else if(o.isMesh&&!o.isInstancedMesh&&!o.userData.plain&&!(o.material.isMeshBasicMaterial&&o.material.fog===false)&&!o.material.isShaderMaterial)o.layers.set(1)});
+const bgc=scene.background,cc=R.getClearColor(new THREE.Color()),ca=R.getClearAlpha();
+cam.layers.set(0);R.setRenderTarget(rt);R.render(scene,cam);
+cam.layers.set(1);scene.background=null;R.setClearColor(0x000000,0);R.setRenderTarget(rtO);R.render(scene,cam);
+scene.background=bgc;R.setClearColor(cc,ca);cam.layers.set(0);
 A.time.value=performance.now()/1000;R.setRenderTarget(null);R.render(post,pc)}
 
 // ---- night dressing: PDF palette (near-black, violet, cream) + lanterns, walls, moon ----
@@ -117,7 +148,7 @@ const wallMat=new THREE.MeshLambertMaterial({map:STONE});
 walls.forEach(([x,z,w,d])=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,1.8,d),wallMat);m.position.set(x,H(x,z)+.9,z);scene.add(m)});
 for(let i=0;i<26;i++){const a=i/26*6.283,r=5.2,m=mesh(new THREE.CylinderGeometry(.45,.5,.1,7),0x4a4660,Math.cos(a)*r,0,Math.sin(a)*r);m.position.y=H(m.position.x,m.position.z)+.04}
 const lanternPts=[[-4,-2],[5,-2],[-7,8],[8,9],[0,-14],[-16,-6]];
-const lanterns=lanternPts.map(([x,z])=>{const y=H(x,z);
+const lanterns=lanternPts.map(([x,z],li)=>{const y=H(x,z);lanternU.value[li].set(x,y+1.7,z);
 mesh(new THREE.CylinderGeometry(.05,.05,1.6,5),0x2a2430,x,y+.8,z);
 const b=new THREE.Mesh(new THREE.SphereGeometry(.22,8,6),new THREE.MeshBasicMaterial({color:0xffb347}));b.position.set(x,y+1.7,z);scene.add(b);
 const l=new THREE.PointLight(0xff9a3c,1.5,11);l.position.copy(b.position);scene.add(l);return {b,l}});
