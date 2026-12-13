@@ -30,20 +30,20 @@ float a=texture2D(hTex,(i+.5)/256.).r,b=texture2D(hTex,(i+vec2(1.,0.)+.5)/256.).
 return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
 void main(){
 vec2 w=hero.xz+mod(aBase*span-hero.xz+span*.5,span)-span*.5;
-float pt=smoothstep(.55,.75,sin(w.x*.21+1.3)*sin(w.y*.17+.7));
+float pt=smoothstep(.86,.97,sin(w.x*.21+1.3)*sin(w.y*.17+.7));
 float h=position.y,len=(.32+.42*aR.z)*(1.+.9*pt);
 vec3 p=vec3(w.x,hh(w),w.y);
 vec2 d=w-hero.xz;float l=length(d);
-vec2 lean=vec2(.30+.25*aR.y,.12*aR.x)*len*h*h;
+vec2 lean=vec2(.42+.30*aR.y,.14*aR.x)*len*h*h;
 vec2 wind=vec2(.10,.03)*sin(time*1.6+w.x*.45+w.y*.3+aR.x*6.)*len*h*h;
 vec2 push=normalize(d+.001)*(smoothstep(1.4,0.,l)+2.*smoothstep(1.2,0.,abs(l-gust)))*len*h*h;
 p.xz+=lean+wind+push;p.y+=len*h*(1.-.25*h);
 vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);
 p+=right*position.x*.05*(1.-h*.9);
 vec4 mv=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
-float br=.55+.9*aR.w;vec3 base=vec3(.012,.04,.05),tip=vec3(.20,.38,.37);
-vec3 c=mix(base,tip,h)*br;c=mix(c,vec3(.50,.55,.20)*(.5+.7*aR.w),pt*smoothstep(.1,.8,h));
-for(int i=0;i<6;i++){float dl=length(p-lp[i]);c+=vec3(.55,.30,.08)*smoothstep(6.,0.,dl)*(.25+h)*.8;}
+float br=.45+1.0*aR.w;vec3 base=vec3(.006,.024,.03),tip=vec3(.13,.26,.26);
+vec3 c=mix(base,tip,h)*br;c=mix(c,vec3(.42,.46,.16)*(.5+.7*aR.w),pt*smoothstep(.1,.8,h));
+for(int i=0;i<6;i++){float dl=length(p-lp[i]);c+=vec3(.50,.28,.08)*smoothstep(5.,0.,dl)*(.2+h)*.35;}
 c+=vec3(.12,.07,.24)*smoothstep(7.,0.,length(p-hero))*h;
 col=c;float z=length(mv.xyz);fogF=1.-exp(-fogD*fogD*z*z);}`,
 fragmentShader:`varying vec3 col;varying float fogF;uniform vec3 fogC;void main(){gl_FragColor=vec4(mix(col,fogC,fogF),1.);}`}));
@@ -85,7 +85,7 @@ mesh(new THREE.ConeGeometry(.55,1.5,8),0x7c3aed,0,.9,0,hero);
 mesh(new THREE.SphereGeometry(.27,8,6),0x6a3d28,0,1.8,0,hero);
 mesh(new THREE.ConeGeometry(.65,.3,10),0xf0d27a,0,2.05,0,hero);
 mesh(new THREE.CylinderGeometry(.05,.05,2.2,5),0xfaf9f5,.55,1.1,0,hero);
-hero.children[0].material.color.set(0x7c3aed);hero.children[0].material.emissive.set(0x3a1a8a);hero.children[2].material.emissive.set(0x6a5a20);
+hero.children[0].material.color.set(0x7c3aed);hero.children[0].material.emissive.set(0x3a1a8a);hero.children[2].material.color.set(0x8a7a48);hero.children[2].material.emissive.set(0x1a1608);
 const heroLight=new THREE.PointLight(0x9d6bff,1.6,12);heroLight.position.y=1.6;hero.add(heroLight);
 
 // ---- hybrid ASCII: only props/hero/lanterns/walls are drawn as tiny dotted ASCII cells; grass etc. stay real ----
@@ -121,8 +121,8 @@ float l=dot(c,vec3(.2126,.7152,.0722));
 l=clamp(pow(l*2.2,.7)+(bayer(cid)-.5)*.30,0.,.999);
 float gi=floor(l*NR);
 float g=texture2D(atlas,vec2((gi+f.x)/NR,f.y)).a;
-vec3 tint=mix(vec3(.62,.74,1.),c*2.6+vec3(.15),.40);
-vec3 fg=tint*(.30+1.25*l);vec3 bg=vec3(.020,.028,.07)+c*.30;
+float mx=max(c.r,max(c.g,c.b)),sat=(mx-min(c.r,min(c.g,c.b)))/(mx+.02);vec3 tint=mix(vec3(.62,.74,1.),c/(mx+.02)*1.1,clamp(.25+.55*sat,0.,.7));
+vec3 fg=tint*(.22+.95*l);vec3 bg=vec3(.020,.028,.07)+c*.30;
 gl_FragColor=vec4(mix(bg,fg,g),1.);}`})));
 function resize(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio,2);R.setPixelRatio(d);R.setSize(w,h);rt.setSize(w*d,h*d);rtO.setSize(w*d,h*d);
 A.res.value.set(w*d,h*d);const cols=+(ax_q.get('cols')||200),cw=w*d/cols;A.cell.value.set(cw,cw*2);cam.aspect=w/h;cam.fov=w<h?55:42;cam.updateProjectionMatrix()}
@@ -151,7 +151,7 @@ const lanternPts=[[-4,-2],[5,-2],[-7,8],[8,9],[0,-14],[-16,-6]];
 const lanterns=lanternPts.map(([x,z],li)=>{const y=H(x,z);lanternU.value[li].set(x,y+1.7,z);
 mesh(new THREE.CylinderGeometry(.05,.05,1.6,5),0x2a2430,x,y+.8,z);
 const b=new THREE.Mesh(new THREE.SphereGeometry(.22,8,6),new THREE.MeshBasicMaterial({color:0xffb347}));b.position.set(x,y+1.7,z);scene.add(b);
-const l=new THREE.PointLight(0xff9a3c,1.5,11);l.position.copy(b.position);scene.add(l);return {b,l}});
+const l=new THREE.PointLight(0xff9a3c,.9,9);l.position.copy(b.position);scene.add(l);return {b,l}});
 const moon=new THREE.Mesh(new THREE.SphereGeometry(7,20,14),new THREE.MeshBasicMaterial({color:0x7c3aed,fog:false}));moon.position.set(40,48,-120);scene.add(moon);
 [[-60,-110,22,40],[-20,-120,30,56],[30,-115,20,34]].forEach(([x,z,r,h])=>{
 const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,5),new THREE.MeshBasicMaterial({color:0x2b2158,fog:false}));m.position.set(x,h/2-6,z);scene.add(m);
