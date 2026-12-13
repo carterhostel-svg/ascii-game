@@ -103,7 +103,7 @@ const staff=P(0,-.64,.04,arms[1]);M(new THREE.CylinderGeometry(.035,.04,2.3,6),0
 M(new THREE.TorusGeometry(.17,.025,5,12),BR,0,1.18,0,staff).rotation.x=Math.PI/2.4;
 const orb=M(new THREE.IcosahedronGeometry(.14,0),0xffd23f,0,1.36,0,staff,0xff9a00);
 const head=P(0,.95,0,torso);
-const hd=M(new THREE.SphereGeometry(.29,10,8),DK,0,.12,0,head);hd.scale.set(1,1.1,1.05);
+const hoodM=M(new THREE.SphereGeometry(.29,10,8),DK,0,.12,0,head);hoodM.scale.set(1,1.1,1.05);
 M(new THREE.SphereGeometry(.2,8,6),0x07070d,0,.1,.13,head);
 [-1,1].forEach(s=>M(new THREE.BoxGeometry(.07,.03,.03),0x7ff6ff,s*.08,.12,.26,head,0x40e0ff));
 const pk=M(new THREE.ConeGeometry(.17,.4,6),DK,0,.34,-.2,head);pk.rotation.x=-.9;
