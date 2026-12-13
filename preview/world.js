@@ -81,11 +81,51 @@ sm.frustumCulled=false;scene.add(sm)}
 for(let i=0;i<22;i++)mesh(new THREE.ConeGeometry(rnd(.3,.8),rnd(.8,2.2),6),0x6a6478,rnd(-28,28),.6,rnd(-28,28));
 scene.children.filter(m=>m.geometry&&m.geometry.type==='ConeGeometry').forEach(m=>m.position.y+=H(m.position.x,m.position.z));
 const hero=new THREE.Group();scene.add(hero);
-mesh(new THREE.ConeGeometry(.55,1.5,8),0x7c3aed,0,.9,0,hero);
-mesh(new THREE.SphereGeometry(.27,8,6),0x6a3d28,0,1.8,0,hero);
-mesh(new THREE.ConeGeometry(.65,.3,10),0xf0d27a,0,2.05,0,hero);
-mesh(new THREE.CylinderGeometry(.05,.05,2.2,5),0xfaf9f5,.55,1.1,0,hero);
-hero.children[0].material.color.set(0x7c3aed);hero.children[0].material.emissive.set(0x3a1a8a);hero.children[2].material.color.set(0x8a7a48);hero.children[2].material.emissive.set(0x1a1608);
+const P=(x,y,z,p)=>{const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g};
+const M=(geo,c,x,y,z,p,em)=>{const m=mesh(geo,c,x,y,z,p);if(em)m.material.emissive.set(em);return m};
+const body=P(0,0,0,hero),hips=P(0,.95,0,body),torso=P(0,0,0,hips);
+const BR=0xd9a441,IN=0x3a4ba8,DK=0x1c2150,RD=0xc2452b;
+const legs=[-1,1].map(s=>{const l=P(s*.17,0,0,hips);M(new THREE.CylinderGeometry(.1,.075,.9,7),DK,0,-.45,0,l);M(new THREE.CylinderGeometry(.095,.08,.42,7),BR,0,-.66,0,l);M(new THREE.BoxGeometry(.2,.13,.36),0x2a1a14,0,-.93,.07,l);M(new THREE.ConeGeometry(.1,.14,5),BR,0,-.9,.27,l).rotation.x=Math.PI/2;return l});
+const rp=[[0,-.55],[.56,-.55],[.6,-.5],[.5,-.15],[.4,.2],[.3,.55],[.0,.6]].map(p=>new THREE.Vector2(p[0],p[1]));
+const rg=new THREE.LatheGeometry(rp,14),rq=rg.attributes.position;
+for(let i=0;i<rq.count;i++){const x=rq.getX(i),z=rq.getZ(i),y=rq.getY(i),f=1+.09*Math.sin(Math.atan2(z,x)*7)*(.6-y);rq.setX(i,x*f);rq.setZ(i,z*f)}
+rg.computeVertexNormals();M(rg,IN,0,0,0,torso);
+const hem=M(new THREE.TorusGeometry(.58,.035,5,16),BR,0,-.53,0,torso,0x5a3c00);hem.rotation.x=Math.PI/2;
+const chest=M(new THREE.SphereGeometry(.34,10,8),0x9c7430,0,.42,.03,torso);chest.scale.set(1.05,.95,.8);
+M(new THREE.CylinderGeometry(.33,.31,.12,10),BR,0,.02,0,torso,0x5a3c00);
+M(new THREE.OctahedronGeometry(.09,0),0xffd23f,0,.42,.27,torso,0xff9a00);
+const cloak=P(0,.72,-.3,torso);
+for(let i=0;i<7;i++){const x=(i-3)*.13,h=1.2-Math.abs(i-3)*.11,p=P(x,0,0,cloak);M(new THREE.BoxGeometry(.125,h,.03),i%2?RD:0x9a2f1c,0,-h/2,0,p)}
+const arms=[-1,1].map(s=>{const a=P(s*.44,.66,0,torso);M(new THREE.CylinderGeometry(.08,.065,.6,7),IN,0,-.3,0,a);
+M(new THREE.CylinderGeometry(.09,.085,.26,7),BR,0,-.46,0,a);M(new THREE.SphereGeometry(.075,6,5),0x6a3d28,0,-.64,0,a);
+const pd=M(new THREE.SphereGeometry(.22,8,6),BR,s*.03,.04,0,a);pd.scale.set(1.15,.55,1.05);return a});
+const staff=P(0,-.64,.04,arms[1]);M(new THREE.CylinderGeometry(.035,.04,2.3,6),0xf4ead0,0,.2,0,staff);
+M(new THREE.TorusGeometry(.17,.025,5,12),BR,0,1.18,0,staff).rotation.x=Math.PI/2.4;
+const orb=M(new THREE.IcosahedronGeometry(.14,0),0xffd23f,0,1.36,0,staff,0xff9a00);
+const head=P(0,.95,0,torso);
+const hd=M(new THREE.SphereGeometry(.29,10,8),DK,0,.12,0,head);hd.scale.set(1,1.1,1.05);
+M(new THREE.SphereGeometry(.2,8,6),0x07070d,0,.1,.13,head);
+[-1,1].forEach(s=>M(new THREE.BoxGeometry(.07,.03,.03),0x7ff6ff,s*.08,.12,.26,head,0x40e0ff));
+const pk=M(new THREE.ConeGeometry(.17,.4,6),DK,0,.34,-.2,head);pk.rotation.x=-.9;
+M(new THREE.TorusGeometry(.27,.025,5,14),BR,0,.3,0,head).rotation.x=Math.PI/2;
+const scarf=P(0,.1,-.28,head);M(new THREE.BoxGeometry(.15,.75,.03),RD,0,-.35,0,scarf);
+const motes=[...Array(6)].map((_,i)=>M(new THREE.IcosahedronGeometry(.045,0),0xffd23f,0,0,0,hero,0xff9a00));
+(window.tickers=window.tickers||[]).push((dt,ms)=>{const t=ms/1000;motes.forEach((m,i)=>{const a=t*1.4+i*1.05;m.position.set(Math.cos(a)*.85,1.1+.45*Math.sin(t*1.7+i*2),Math.sin(a)*.85)});
+const mv=hero.userData.mv||0;cloak.children.forEach((c,i)=>{c.rotation.x=Math.sin(t*3+i*.8)*.1*(1+mv*1.5)+mv*.15*(i%2);c.rotation.z=(i-3)*.03*(1+mv)})});
+hero.userData={mv:0,cast:0};const S={ph:0,mv:0,ca:0};
+const sm=(c,t,k)=>c+(t-c)*k;
+(window.tickers=window.tickers||[]).push((dt,ms)=>{const u=hero.userData,k=Math.min(1,dt*10),t=ms/1000;
+S.mv=sm(S.mv,u.mv,k);u.cast=Math.max(0,u.cast-dt);S.ca=sm(S.ca,u.cast>0?1:0,Math.min(1,dt*14));S.ph+=dt*(5+S.mv*5)*S.mv;
+const w=Math.sin(S.ph)*S.mv,bob=Math.abs(Math.cos(S.ph))*.07*S.mv,br=Math.sin(t*2)*.012;
+legs[0].rotation.x=w*.85;legs[1].rotation.x=-w*.85;
+arms[0].rotation.x=-w*.7*(1-S.ca)-S.ca*2.4;arms[0].rotation.z=-.12-S.ca*.5;
+arms[1].rotation.x=w*.25-.5*(1-S.ca)-S.ca*2.6;arms[1].rotation.z=.12+S.ca*.5;
+staff.rotation.x=-.15-S.ca*.3;
+hips.position.y=.95+bob+br;torso.rotation.x=.14*S.mv-.08*S.ca;torso.rotation.y=-w*.18;torso.scale.y=1+br;
+head.rotation.x=-.1*S.mv+.05*Math.sin(t*1.3)*(1-S.mv);head.rotation.y=.12*Math.sin(t*.8)*(1-S.mv);
+cloak.rotation.x=.12+S.mv*.55+Math.sin(t*5+S.ph)*.06*(1+S.mv)+S.ca*.4;
+scarf.rotation.x=.3+S.mv*.9+Math.sin(t*7)*.1;scarf.rotation.z=Math.sin(t*4)*.12*(1+S.mv);
+orb.scale.setScalar(1+.25*Math.sin(t*4)+S.ca*1.2);orb.rotation.y=t*2});
 const heroLight=new THREE.PointLight(0x9d6bff,1.6,12);heroLight.position.y=1.6;hero.add(heroLight);
 
 // ---- hybrid ASCII: only props/hero/lanterns/walls are drawn as tiny dotted ASCII cells; grass etc. stay real ----
